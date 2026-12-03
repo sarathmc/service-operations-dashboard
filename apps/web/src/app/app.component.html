@@ -1,0 +1,138 @@
+<a class="skip-link" href="#main-content">Skip to dashboard content</a>
+<header class="topbar">
+  <a class="brand" href="#main-content" aria-label="Service Operations Dashboard home">
+    <span class="brand-mark" aria-hidden="true">SO</span>
+    <span class="brand-copy"><strong>Service Operations Dashboard</strong><span>Operations intelligence</span></span>
+  </a>
+  <div class="header-meta">
+    <span class="source-label"><span class="source-dot" aria-hidden="true"></span>Source-backed</span>
+    <span class="quality-status" role="status" [attr.aria-label]="'Data quality: ' + qualityStatus">{{ qualityStatus }}</span>
+  </div>
+</header>
+
+<main id="main-content" class="page-shell" tabindex="-1">
+  <section class="page-intro" aria-labelledby="page-title">
+    <div>
+      <p class="eyebrow">Service operations / overview</p>
+      <h1 id="page-title">Service health</h1>
+      <p class="intro-copy">A decision-ready view of activity, reliability, cost and source quality.</p>
+    </div>
+    <div class="report-meta">
+      <div><span class="meta-label">Reporting period</span><strong *ngIf="dashboard?.dateRange?.from as start; else noPeriod">{{ start }} <span aria-hidden="true">—</span> {{ dashboard.dateRange.to }}</strong><ng-template #noPeriod><strong>Awaiting data</strong></ng-template></div>
+      <div><span class="meta-label">Last refreshed</span><strong>{{ dashboard?.generatedAt ? (dashboard.generatedAt | date:'medium') : '—' }}</strong></div>
+      <button class="button button-quiet" type="button" (click)="load()" [disabled]="loading" aria-label="Refresh dashboard data">Refresh data</button>
+    </div>
+  </section>
+
+  <form class="filter-panel" (ngSubmit)="load()" aria-label="Dashboard filters">
+    <div class="filter-heading"><div><h2>Reporting filters</h2><p>Dates are inclusive. Service identifiers are matched exactly.</p></div></div>
+    <div class="filter-fields">
+      <label for="filter-from">From date<input id="filter-from" type="date" name="from" [(ngModel)]="from"></label>
+      <label for="filter-to">To date<input id="filter-to" type="date" name="to" [(ngModel)]="to"></label>
+      <label for="filter-service">Service identifier<select id="filter-service" name="service" [(ngModel)]="service"><option value="">All services</option><option *ngFor="let name of availableServices" [value]="name">{{ name }}</option></select></label>
+      <div class="filter-actions"><button class="button button-primary" type="submit" [disabled]="loading">Apply filters</button><button class="button button-quiet" type="button" (click)="clearFilters()" [disabled]="loading">Clear</button></div>
+    </div>
+  </form>
+
+  <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" *ngIf="loading">Loading dashboard data.</p>
+  <section class="state-panel" *ngIf="loading" aria-hidden="true"><span class="spinner"></span><p>Loading source data…</p></section>
+  <section class="state-panel state-error" *ngIf="!loading && errorMessage" role="alert" aria-labelledby="error-heading">
+    <div class="state-icon" aria-hidden="true">!</div><h2 id="error-heading">Unable to load dashboard</h2><p>{{ errorMessage }}</p>
+    <button class="button button-secondary" type="button" (click)="load()">Try again</button>
+  </section>
+
+  <ng-container *ngIf="!loading && !errorMessage && dashboard as data">
+    <section class="metric-grid" aria-label="Executive metrics">
+      <article class="metric-card"><div class="metric-label"><span class="metric-icon icon-blue" aria-hidden="true">↗</span>Total requests</div><p class="metric-value">{{ data.totals.requests | number }}</p><p class="metric-note">Included records for this selection</p></article>
+      <article class="metric-card"><div class="metric-label"><span class="metric-icon icon-amber" aria-hidden="true">%</span>Weighted error rate</div><p class="metric-value">{{ formatPercent(data.totals.errorRate) }}</p><p class="metric-note">{{ data.totals.errors | number }} errors / {{ data.totals.requests | number }} requests</p></article>
+      <article class="metric-card"><div class="metric-label"><span class="metric-icon icon-green" aria-hidden="true">$</span>Valid cost (USD)</div><p class="metric-value">{{ formatMoney(data.totals.costCents) }}</p><p class="metric-note">Negative cost measurements excluded</p></article>
+      <article class="metric-card"><div class="metric-label"><span class="metric-icon icon-violet" aria-hidden="true">◷</span>Highest observed daily p95</div><p class="metric-value">{{ formatLatency(data.highestObservedDailyP95Ms) }}</p><p class="metric-note">Maximum reported value; not a fleet percentile</p></article>
+    </section>
+
+    <section class="section-block" aria-labelledby="trend-heading">
+      <div class="section-heading"><div><p class="eyebrow">How the period moved</p><h2 id="trend-heading">Operational trends</h2></div><span class="section-note">Daily rollups from included source records</span></div>
+      <div class="trend-grid" *ngIf="data.dailyTrends.length; else noTrendData">
+        <article class="content-card trend-card">
+          <div class="trend-title"><div><h3>Request volume</h3><p>Requests per day</p></div><span class="trend-mark mark-blue" aria-hidden="true"></span></div>
+          <svg class="trend-chart" viewBox="0 0 700 170" role="img" aria-label="Daily request volume trend. Exact values are available in the daily data table below.">
+            <path class="chart-grid" d="M60 28H680 M60 82H680 M60 136H680"/><path class="chart-line line-blue" [attr.d]="chartPath('requests')"/>
+            <text class="chart-axis-label" x="0" y="31">{{ chartAxis('requests').top }}</text><text class="chart-axis-label" x="0" y="85">{{ chartAxis('requests').middle }}</text><text class="chart-axis-label" x="0" y="140">{{ chartAxis('requests').bottom }}</text>
+            <ng-container *ngFor="let point of chartPoints('requests')"><circle *ngIf="point.value !== null" class="point-blue" [attr.cx]="point.x" [attr.cy]="point.y" r="3"><title>{{ point.date }}: {{ chartValue('requests', point.value) }}</title></circle></ng-container>
+          </svg>
+          <div class="chart-dates"><span>{{ data.dailyTrends[0]?.date }}</span><span class="axis-name">Date</span><span>{{ data.dailyTrends[data.dailyTrends.length - 1]?.date }}</span></div>
+        </article>
+        <article class="content-card trend-card">
+          <div class="trend-title"><div><h3>Weighted error rate</h3><p>Daily errors ÷ daily requests</p></div><span class="trend-mark mark-amber" aria-hidden="true"></span></div>
+          <svg class="trend-chart" viewBox="0 0 700 170" role="img" aria-label="Daily weighted error rate trend. Exact values are available in the daily data table below.">
+            <path class="chart-grid" d="M60 28H680 M60 82H680 M60 136H680"/><path class="chart-line line-amber" [attr.d]="chartPath('errorRate')"/>
+            <text class="chart-axis-label" x="0" y="31">{{ chartAxis('errorRate').top }}</text><text class="chart-axis-label" x="0" y="85">{{ chartAxis('errorRate').middle }}</text><text class="chart-axis-label" x="0" y="140">{{ chartAxis('errorRate').bottom }}</text>
+            <ng-container *ngFor="let point of chartPoints('errorRate')"><circle *ngIf="point.value !== null" class="point-amber" [attr.cx]="point.x" [attr.cy]="point.y" r="3"><title>{{ point.date }}: {{ chartValue('errorRate', point.value) }}</title></circle></ng-container>
+          </svg>
+          <div class="chart-dates"><span>{{ data.dailyTrends[0]?.date }}</span><span class="axis-name">Date</span><span>{{ data.dailyTrends[data.dailyTrends.length - 1]?.date }}</span></div>
+        </article>
+        <article class="content-card trend-card">
+          <div class="trend-title"><div><h3>Valid reported cost</h3><p>USD per day · invalid negative measurements excluded</p></div><span class="trend-mark mark-green" aria-hidden="true"></span></div>
+          <svg class="trend-chart" viewBox="0 0 700 170" role="img" aria-label="Daily valid reported cost trend in US dollars. Exact values are available in the daily data table below.">
+            <path class="chart-grid" d="M60 28H680 M60 82H680 M60 136H680"/><path class="chart-line line-green" [attr.d]="chartPath('costCents')"/>
+            <text class="chart-axis-label" x="0" y="31">{{ chartAxis('costCents').top }}</text><text class="chart-axis-label" x="0" y="85">{{ chartAxis('costCents').middle }}</text><text class="chart-axis-label" x="0" y="140">{{ chartAxis('costCents').bottom }}</text>
+            <ng-container *ngFor="let point of chartPoints('costCents')"><circle *ngIf="point.value !== null" class="point-green" [attr.cx]="point.x" [attr.cy]="point.y" r="3"><title>{{ point.date }}: {{ chartValue('costCents', point.value) }}</title></circle></ng-container>
+          </svg>
+          <div class="chart-dates"><span>{{ data.dailyTrends[0]?.date }}</span><span class="axis-name">Date</span><span>{{ data.dailyTrends[data.dailyTrends.length - 1]?.date }}</span></div>
+        </article>
+        <article class="content-card trend-card">
+          <div class="trend-title"><div><h3>Observed p95 latency</h3><p>Highest available measurement per day · milliseconds</p></div><span class="trend-mark mark-violet" aria-hidden="true"></span></div>
+          <svg class="trend-chart" viewBox="0 0 700 170" role="img" aria-label="Daily highest observed p95 latency trend in milliseconds. Missing measurements remain unplotted and are available as unavailable in the daily data table.">
+            <path class="chart-grid" d="M60 28H680 M60 82H680 M60 136H680"/><path class="chart-line line-violet" [attr.d]="chartPath('highestObservedP95Ms')"/>
+            <text class="chart-axis-label" x="0" y="31">{{ chartAxis('highestObservedP95Ms').top }}</text><text class="chart-axis-label" x="0" y="85">{{ chartAxis('highestObservedP95Ms').middle }}</text><text class="chart-axis-label" x="0" y="140">{{ chartAxis('highestObservedP95Ms').bottom }}</text>
+            <ng-container *ngFor="let point of chartPoints('highestObservedP95Ms')"><circle *ngIf="point.value !== null" class="point-violet" [attr.cx]="point.x" [attr.cy]="point.y" r="3"><title>{{ point.date }}: {{ chartValue('highestObservedP95Ms', point.value) }}</title></circle></ng-container>
+          </svg>
+          <div class="chart-dates"><span>{{ data.dailyTrends[0]?.date }}</span><span class="axis-name">Date</span><span>{{ data.dailyTrends[data.dailyTrends.length - 1]?.date }}</span></div>
+        </article>
+      </div>
+      <ng-template #noTrendData><div class="content-card empty-state"><h3>No trend data for this selection</h3><p>Change or clear the reporting filters to view daily activity.</p></div></ng-template>
+      <details class="data-table-details" *ngIf="data.dailyTrends.length">
+        <summary>View accessible daily data table</summary>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable daily data table"><table><caption>Daily requests, errors, weighted error rate, valid cost, and highest observed p95 latency for the current filters.</caption><thead><tr><th scope="col">Date</th><th scope="col" class="numeric">Requests</th><th scope="col" class="numeric">Errors</th><th scope="col" class="numeric">Weighted error rate</th><th scope="col" class="numeric">Valid cost</th><th scope="col" class="numeric">Highest observed p95</th></tr></thead><tbody><tr *ngFor="let day of data.dailyTrends"><th scope="row">{{ day.date }}</th><td class="numeric">{{ day.requests | number }}</td><td class="numeric">{{ day.errors | number }}</td><td class="numeric">{{ formatPercent(day.errorRate) }}</td><td class="numeric">{{ formatMoney(day.costCents) }}</td><td class="numeric">{{ formatLatency(day.highestObservedP95Ms) }}</td></tr></tbody></table></div>
+      </details>
+      <p class="chart-method">Each trend uses its own vertical scale. Missing cost or latency remains unavailable; p95 measurements are shown as observed maxima, never averaged into a fleet percentile.</p>
+    </section>
+
+    <section class="section-block" aria-labelledby="service-heading">
+      <div class="section-heading"><div><p class="eyebrow">Where to look first</p><h2 id="service-heading">Service performance</h2></div><span class="section-note">Sorted by observed weighted error rate · no target thresholds assumed</span></div>
+      <div class="content-card service-card" *ngIf="serviceRows.length; else noServiceData">
+        <div class="service-table-scroll" tabindex="0" role="region" aria-label="Service performance table; scroll horizontally to access all columns">
+          <table>
+          <caption>Service metrics sorted by weighted error rate, highest first. Exact service identifiers are preserved.</caption>
+          <thead><tr><th scope="col">Service identifier</th><th scope="col" class="numeric">Requests</th><th scope="col" class="numeric">Errors</th><th scope="col" class="numeric">Weighted error rate</th><th scope="col" class="numeric">Valid cost (USD)</th><th scope="col" class="numeric">Highest observed p95</th></tr></thead>
+          <tbody><tr *ngFor="let item of serviceRows; trackBy: trackService"><th scope="row"><span class="service-name">{{ item.service }}</span><span class="service-signal" [class.signal-attention]="item.errors > 0">{{ item.errors > 0 ? 'Errors recorded' : 'No errors recorded' }}</span></th><td class="numeric" data-label="Requests">{{ item.requests | number }}</td><td class="numeric" data-label="Errors">{{ item.errors | number }}</td><td class="numeric" data-label="Weighted error rate"><strong>{{ formatPercent(item.errorRate) }}</strong></td><td class="numeric" data-label="Valid cost (USD)">{{ formatMoney(item.costCents) }}</td><td class="numeric" data-label="Highest observed p95">{{ formatLatency(item.highestObservedP95Ms) }}</td></tr></tbody>
+          </table>
+        </div>
+        <p class="table-scroll-hint">Scroll horizontally to view all service metrics.</p>
+        <p class="table-footnote">“Errors recorded” is a factual signal, not a severity threshold. Rates are weighted from total errors divided by total requests.</p>
+      </div>
+      <ng-template #noServiceData><div class="content-card empty-state"><h3>No service records match these filters</h3><p>The selected date range may contain no source records.</p><button class="button button-secondary" type="button" (click)="clearFilters()">Clear filters</button></div></ng-template>
+    </section>
+
+    <section class="section-block" aria-labelledby="coverage-heading">
+      <div class="section-heading"><div><p class="eyebrow">Assessment assumption</p><h2 id="coverage-heading">Roster coverage</h2></div><span class="assumption-badge">Provisional · {{ data.coverage.expected }} expected</span></div>
+      <div class="coverage-grid content-card">
+        <p class="coverage-explainer">Eight expected services is a provisional assessment assumption, not a confirmed business contract. Coverage reflects the current filters.</p>
+        <div class="coverage-column"><h3>Observed <span>{{ data.coverage.observed }}</span></h3><ul><li *ngFor="let item of data.services">{{ item.service }}</li><li *ngIf="data.coverage.observed === 0" class="muted">No services observed</li></ul></div>
+        <div class="coverage-column"><h3>Not observed <span>{{ data.coverage.missing.length }}</span></h3><ul><li *ngFor="let name of data.coverage.missing">{{ name }}</li><li *ngIf="data.coverage.missing.length === 0" class="muted">All assumed services observed</li></ul></div>
+        <div class="coverage-column"><h3>Outside assumption <span>{{ data.coverage.unexpected.length }}</span></h3><ul><li *ngFor="let name of data.coverage.unexpected">{{ name }}</li><li *ngIf="data.coverage.unexpected.length === 0" class="muted">None observed</li></ul></div>
+      </div>
+    </section>
+
+    <section class="section-block" aria-labelledby="quality-heading" *ngIf="quality as report">
+      <div class="section-heading"><div><p class="eyebrow">Decision confidence</p><h2 id="quality-heading">Data quality</h2></div><span class="finding-count">{{ report.issues.length }} source findings</span></div>
+      <div class="content-card quality-card">
+        <p class="quality-intro">These findings describe the full source file and are not changed by the report filters. Original source rows remain unchanged; indexes are zero-based array positions.</p>
+        <div class="quality-summary"><div><strong>{{ report.sourceRecordCount }}</strong><span>source records</span></div><div><strong>{{ report.includedRecordCount }}</strong><span>included in analysis</span></div><div><strong>{{ report.excludedDuplicateCount }}</strong><span>duplicate copies excluded</span></div></div>
+        <ul class="issue-list" *ngIf="report.issues.length; else qualityClean"><li *ngFor="let issue of report.issues"><span class="issue-tag">{{ issue.type }}</span><div class="issue-copy"><p>{{ issue.message }}</p><p class="issue-index">Source index{{ issue.sourceIndexes.length === 1 ? '' : 'es' }}: {{ issue.sourceIndexes.join(', ') }}</p><details *ngIf="issue.sourceRecords?.length"><summary>Inspect original source record</summary><pre>{{ issue.sourceRecords | json }}</pre></details></div></li></ul>
+        <ng-template #qualityClean><div class="empty-state compact"><p>No source quality findings reported.</p></div></ng-template>
+      </div>
+    </section>
+
+    <footer class="page-footer"><span>Data generated {{ data.generatedAt | date:'medium' }}</span><span>Read-only source · no comparison targets or thresholds configured</span></footer>
+  </ng-container>
+</main>

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+apps/*/dist/
+packages/*/dist/
+.angular/
+coverage/
+.env
+.env.*
+!.env.example
+*.local
+*.log
+.idea/
+.DS_Store
+Thumbs.db

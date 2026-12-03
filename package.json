@@ -1,0 +1,21 @@
+{
+  "name": "service-operations-dashboard",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c blue,green \"npm:dev --workspace=@service-dashboard/api\" \"npm:start --workspace=@service-dashboard/web\"",
+    "test": "npm run test --workspace @service-dashboard/api && npm run test --workspace @service-dashboard/web",
+    "build": "npm run build --workspace @service-dashboard/contracts && npm run build --workspace @service-dashboard/api && npm run build --workspace @service-dashboard/web",
+    "start": "npm run start --workspace @service-dashboard/api"
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "devDependencies": {
+    "concurrently": "9.2.1"
+  }
+}
