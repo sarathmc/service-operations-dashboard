@@ -10,7 +10,14 @@
   </div>
 </header>
 
-<main id="main-content" class="page-shell" tabindex="-1">
+<main id="main-content" class="page-shell" tabindex="-1" [attr.aria-busy]="loading">
+  <section class="state-panel dashboard-loading" *ngIf="loading" role="status" aria-live="polite" aria-atomic="true">
+    <span class="spinner" aria-hidden="true"></span>
+    <h2>Preparing your dashboard</h2>
+    <p>Fetching service metrics and validating source data...</p>
+  </section>
+
+  <ng-container *ngIf="!loading">
   <section class="page-intro" aria-labelledby="page-title">
     <div>
       <p class="eyebrow">Service operations / overview</p>
@@ -34,14 +41,12 @@
     </div>
   </form>
 
-  <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" *ngIf="loading">Loading dashboard data.</p>
-  <section class="state-panel" *ngIf="loading" aria-hidden="true"><span class="spinner"></span><p>Loading source data…</p></section>
-  <section class="state-panel state-error" *ngIf="!loading && errorMessage" role="alert" aria-labelledby="error-heading">
+  <section class="state-panel state-error" *ngIf="errorMessage" role="alert" aria-labelledby="error-heading">
     <div class="state-icon" aria-hidden="true">!</div><h2 id="error-heading">Unable to load dashboard</h2><p>{{ errorMessage }}</p>
     <button class="button button-secondary" type="button" (click)="load()">Try again</button>
   </section>
 
-  <ng-container *ngIf="!loading && !errorMessage && dashboard as data">
+  <ng-container *ngIf="!errorMessage && dashboard as data">
     <section class="metric-grid" aria-label="Executive metrics">
       <article class="metric-card"><div class="metric-label"><span class="metric-icon icon-blue" aria-hidden="true">↗</span>Total requests</div><p class="metric-value">{{ data.totals.requests | number }}</p><p class="metric-note">Included records for this selection</p></article>
       <article class="metric-card"><div class="metric-label"><span class="metric-icon icon-amber" aria-hidden="true">%</span>Weighted error rate</div><p class="metric-value">{{ formatPercent(data.totals.errorRate) }}</p><p class="metric-note">{{ data.totals.errors | number }} errors / {{ data.totals.requests | number }} requests</p></article>
@@ -134,5 +139,6 @@
     </section>
 
     <footer class="page-footer"><span>Data generated {{ data.generatedAt | date:'medium' }}</span><span>Read-only source · no comparison targets or thresholds configured</span></footer>
+  </ng-container>
   </ng-container>
 </main>

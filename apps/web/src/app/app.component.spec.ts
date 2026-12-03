@@ -92,7 +92,11 @@ describe("AppComponent", () => {
     await TestBed.configureTestingModule({ imports: [AppComponent], providers: [{ provide: DashboardApiService, useValue: api }] }).compileComponents();
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('[aria-live="polite"]')?.textContent).toContain("Loading");
+    const loadingState = (fixture.nativeElement as HTMLElement).querySelector('[aria-live="polite"]');
+    expect(loadingState?.textContent).toContain("Preparing your dashboard");
+    expect(loadingState?.textContent).toContain("Fetching service metrics and validating source data...");
+    expect((fixture.nativeElement as HTMLElement).querySelector("main")?.getAttribute("aria-busy")).toBe("true");
+    expect((fixture.nativeElement as HTMLElement).querySelector(".metric-grid, .trend-chart")).toBeNull();
 
     response.next({ ...dashboard, services: [], dailyTrends: [], totals: { requests: 0, errors: 0, errorRate: null, costCents: null, costUsd: null } });
     response.complete();
@@ -106,8 +110,30 @@ describe("AppComponent", () => {
     expect(host.textContent).toContain("Source index: 3");
   });
 
+  it("waits for both dashboard and quality responses before rendering metrics", async () => {
+    const qualityResponse = new Subject<QualityResponse>();
+    const api = { getDashboard: vi.fn(() => of(dashboard)), getQuality: vi.fn(() => qualityResponse) };
+    await TestBed.configureTestingModule({ imports: [AppComponent], providers: [{ provide: DashboardApiService, useValue: api }] }).compileComponents();
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    fixture.detectChanges();
+
+    const host: HTMLElement = fixture.nativeElement;
+    expect(api.getDashboard).toHaveBeenCalledOnce();
+    expect(api.getQuality).toHaveBeenCalledOnce();
+    expect(host.querySelector(".metric-grid")).toBeNull();
+    expect(host.querySelector('[aria-live="polite"]')?.textContent).toContain("Preparing your dashboard");
+
+    qualityResponse.next(quality);
+    qualityResponse.complete();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector(".metric-grid")).not.toBeNull();
+  });
+
   it("shows a recoverable error state when an API request fails", async () => {
-    const api = { getDashboard: vi.fn(() => throwError(() => new Error("private error"))), getQuality: vi.fn(() => of(quality)) };
+    const response = new Subject<DashboardResponse>();
+    const api = { getDashboard: vi.fn().mockReturnValueOnce(throwError(() => new Error("private error"))).mockReturnValueOnce(response), getQuality: vi.fn(() => of(quality)) };
     await TestBed.configureTestingModule({ imports: [AppComponent], providers: [{ provide: DashboardApiService, useValue: api }] }).compileComponents();
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
@@ -116,5 +142,35 @@ describe("AppComponent", () => {
     const host: HTMLElement = fixture.nativeElement;
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Unable to load dashboard");
     expect(host.textContent).not.toContain("private error");
+    host.querySelector<HTMLButtonElement>(".state-error button")!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('[aria-live="polite"]')?.textContent).toContain("Preparing your dashboard");
+    expect(api.getDashboard).toHaveBeenCalledTimes(2);
+    response.next(dashboard);
+    response.complete();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector(".metric-grid")?.textContent).toContain("0");
+  });
+
+  it("hides verified results while filters trigger a new request", async () => {
+    const refresh = new Subject<DashboardResponse>();
+    const api = { getDashboard: vi.fn().mockReturnValueOnce(of(dashboard)).mockReturnValueOnce(refresh), getQuality: vi.fn(() => of(quality)) };
+    await TestBed.configureTestingModule({ imports: [AppComponent], providers: [{ provide: DashboardApiService, useValue: api }] }).compileComponents();
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    (fixture.nativeElement as HTMLElement).querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('[aria-live="polite"]')?.textContent).toContain("Preparing your dashboard");
+    expect(host.querySelector(".metric-grid, .trend-chart")).toBeNull();
+    refresh.next(dashboard);
+    refresh.complete();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector(".metric-grid")).not.toBeNull();
   });
 });
