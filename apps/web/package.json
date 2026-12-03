@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "ng build",
+    "build": "npm run build --workspace=@service-dashboard/contracts && ng build && node scripts/configure-api-url.js",
     "test": "ng test --watch=false",
     "start": "ng serve"
   },

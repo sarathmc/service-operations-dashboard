@@ -10,6 +10,22 @@ export function createApp(sourceLoader: SourceLoader = loadSource) {
   let sourcePromise: Promise<unknown> | undefined;
   const getSource = () => sourcePromise ??= sourceLoader();
   app.disable("x-powered-by");
+  app.use((request, response, next) => {
+    const origin = request.get("Origin");
+    const allowedOrigin = process.env.FRONTEND_ORIGIN;
+    if (origin && allowedOrigin && origin === allowedOrigin) {
+      response.set("Access-Control-Allow-Origin", allowedOrigin);
+      response.vary("Origin");
+      if (request.method === "OPTIONS") {
+        response.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+        response.set("Access-Control-Allow-Headers", "Content-Type");
+        return response.sendStatus(204);
+      }
+    } else if (request.method === "OPTIONS") {
+      return response.sendStatus(origin ? 403 : 204);
+    }
+    return next();
+  });
   app.get("/api/health", (_request, response) => response.json({ status: "ok" }));
   app.get("/api/dashboard", async (request, response, next) => {
     try {

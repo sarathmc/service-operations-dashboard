@@ -40,6 +40,16 @@ describe("API", () => {
     expect(loader).toHaveBeenCalledOnce();
   });
 
+  it("allows only the configured frontend origin through CORS", async () => {
+    vi.stubEnv("FRONTEND_ORIGIN", "https://dashboard.example.com");
+    const app = createApp(async () => rows);
+    await request(app).get("/api/health").set("Origin", "https://dashboard.example.com").expect(200).expect("Access-Control-Allow-Origin", "https://dashboard.example.com");
+    await request(app).options("/api/health").set("Origin", "https://dashboard.example.com").expect(204).expect("Access-Control-Allow-Methods", "GET, OPTIONS");
+    await request(app).get("/api/health").set("Origin", "https://untrusted.example.com").expect(200).expect(({ headers }) => expect(headers["access-control-allow-origin"]).toBeUndefined());
+    await request(app).options("/api/health").set("Origin", "https://untrusted.example.com").expect(403);
+    vi.unstubAllEnvs();
+  });
+
   it("loads and analyzes the unchanged project source data", async () => {
     const app = createApp(loadSource);
     const dashboard = await request(app).get("/api/dashboard").expect(200);
